@@ -1,0 +1,185 @@
+# How to Use:
+# 1. Start PostgreSQL and pgAdmin (default services):
+#    docker compose up -d
+#
+# 2. Run Liquibase update:
+#    docker compose --profile db run update
+#
+# 3. Clear Liquibase checksums:
+#    docker compose --profile db run clearCheckSums
+#
+# 4. Override all: Clear checksums and apply changes in one go:
+#    docker compose --profile db run overrideAll
+
+services:
+  # PostgreSQL database service
+  postgres:
+    image: postgres:15.6
+    hostname: postgreshost
+    env_file:
+      - .env
+    environment:
+      - POSTGRES_USER=${POSTGRES_USER}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+      - POSTGRES_DB=${POSTGRES_DB}
+    ports:
+      - ${POSTGRES_PORT}:5432
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  # pgAdmin UI to manage the PostgreSQL database
+  pgadmin:
+    image: dpage/pgadmin4
+    env_file:
+      - .env
+    environment:
+      - PGADMIN_DEFAULT_EMAIL=${PGADMIN_DEFAULT_EMAIL}
+      - PGADMIN_DEFAULT_PASSWORD=${PGADMIN_DEFAULT_PASSWORD}
+      - POSTGRES_HOST=postgreshost
+      - POSTGRES_USER=${POSTGRES_USER}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+      - POSTGRES_DB=${POSTGRES_DB}
+      - PGADMIN_CONFIG_SERVER_MODE=False
+      - PGADMIN_CONFIG_MASTER_PASSWORD_REQUIRED=False
+    ports:
+      - ${PGADMIN_PORT}:80
+    depends_on:
+      postgres:
+        condition: service_healthy
+    user: root
+    volumes:
+      - ./.docker/postgresql/entrypoint.sh:/entrypoint_custom.sh
+    entrypoint: ["/bin/sh", "/entrypoint_custom.sh"]
+
+  # Liquibase command to apply all pending changes (update)
+  update:
+    image: liquibase/liquibase
+    env_file:
+      - .env
+    profiles:
+      - db
+    environment:
+      - LIQUIBASE_COMMAND_USERNAME=${POSTGRES_USER}
+      - LIQUIBASE_COMMAND_PASSWORD=${POSTGRES_PASSWORD}
+      - LIQUIBASE_COMMAND_URL=jdbc:postgresql://postgreshost:${POSTGRES_PORT}/${POSTGRES_DB}
+      - LIQUIBASE_COMMAND_CHANGELOG_FILE=artifacts/config/changelog.xml
+    volumes:
+      - ./artifacts:/liquibase/artifacts
+    entrypoint: ["liquibase", "update"]
+
+  # Liquibase command to apply prediff
+  prediff:
+    image: liquibase/liquibase
+    env_file:
+      - .env
+    profiles:
+      - db
+    environment:
+      - LIQUIBASE_COMMAND_USERNAME=${POSTGRES_USER}
+      - LIQUIBASE_COMMAND_PASSWORD=${POSTGRES_PASSWORD}
+      - LIQUIBASE_COMMAND_URL=jdbc:postgresql://postgreshost:${POSTGRES_PORT}/${POSTGRES_DB}
+      - LIQUIBASE_COMMAND_CHANGELOG_FILE=artifacts/config/changelog.prediff.xml
+    volumes:
+      - ./artifacts:/liquibase/artifacts
+    entrypoint: ["liquibase", "update"]
+
+  # Liquibase command to apply 'target' (post-diff)
+  target:
+    image: liquibase/liquibase
+    env_file:
+      - .env
+    profiles:
+      - db
+    environment:
+      - LIQUIBASE_COMMAND_USERNAME=${POSTGRES_USER}
+      - LIQUIBASE_COMMAND_PASSWORD=${POSTGRES_PASSWORD}
+      - LIQUIBASE_COMMAND_URL=jdbc:postgresql://postgreshost:${POSTGRES_PORT}/${POSTGRES_DB}
+      - LIQUIBASE_COMMAND_CHANGELOG_FILE=artifacts/config/changelog.target.xml
+    volumes:
+      - ./artifacts:/liquibase/artifacts
+    entrypoint: ["liquibase", "update"]
+
+  # Liquibase command to clear checksums from the DATABASECHANGELOG table
+  clearCheckSums:
+    image: liquibase/liquibase
+    env_file:
+      - .env
+    profiles:
+      - db
+    environment:
+      - LIQUIBASE_COMMAND_USERNAME=${POSTGRES_USER}
+      - LIQUIBASE_COMMAND_PASSWORD=${POSTGRES_PASSWORD}
+      - LIQUIBASE_COMMAND_URL=jdbc:postgresql://postgreshost:${POSTGRES_PORT}/${POSTGRES_DB}
+      - LIQUIBASE_COMMAND_CHANGELOG_FILE=artifacts/config/changelog.xml
+    volumes:
+      - ./artifacts:/liquibase/artifacts
+    entrypoint: ["liquibase", "clearCheckSums"]
+
+  # Liquibase command to clear checksums and apply all changes (overrideAll)
+  overrideAll:
+    image: liquibase/liquibase
+    env_file:
+      - .env
+    profiles:
+      - db
+    environment:
+      - LIQUIBASE_COMMAND_USERNAME=${POSTGRES_USER}
+      - LIQUIBASE_COMMAND_PASSWORD=${POSTGRES_PASSWORD}
+      - LIQUIBASE_COMMAND_URL=jdbc:postgresql://postgreshost:${POSTGRES_PORT}/${POSTGRES_DB}
+      - LIQUIBASE_COMMAND_CHANGELOG_FILE=artifacts/config/changelog.xml
+    volumes:
+      - ./artifacts:/liquibase/artifacts
+    entrypoint: ["sh", "-c"]
+    command: 
+    - |
+      liquibase clearCheckSums &&
+      liquibase update
+
+  # Liquibase command to drop all objects and apply all changes (recreate everything from scratch)
+  dropAllAndCreate:
+    image: liquibase/liquibase
+    env_file:
+      - .env
+    profiles:
+      - db
+    environment:
+      - LIQUIBASE_COMMAND_USERNAME=${POSTGRES_USER}
+      - LIQUIBASE_COMMAND_PASSWORD=${POSTGRES_PASSWORD}
+      - LIQUIBASE_COMMAND_URL=jdbc:postgresql://postgreshost:${POSTGRES_PORT}/${POSTGRES_DB}
+      - LIQUIBASE_COMMAND_CHANGELOG_FILE=artifacts/config/changelog.xml
+    volumes:
+      - ./artifacts:/liquibase/artifacts
+    entrypoint: ["sh", "-c"]
+    command: 
+    - |
+      liquibase drop-all &&
+      liquibase clearCheckSums &&
+      liquibase update
+  localstack:
+    image: localstack/localstack:latest
+    container_name: localstack
+    ports:
+      - "4566:4566" # Main entry point for LocalStack
+    environment:
+      - SERVICES=sqs,s3
+      - AWS_ACCESS_KEY_ID=test
+      - AWS_SECRET_ACCESS_KEY=test
+      - DEBUG=1
+      - LAMBDA_EXECUTOR=docker
+      - AWS_REGION=us-east-1
+      - QUEUE_NAME=devops-sqs
+      - DLQ_QUEUE_NAME=devops-sqs-dlq
+      - LOCALSTACK_ENDPOINT=http://localhost:4566
+      - ATTACHMENTS_BUCKET_NAME=devops-bucket
+    volumes:
+      - "./localstack/data:/var/lib/localstack"
+      - "/var/run/docker.sock:/var/run/docker.sock"
+      - "./bootstrap.sh:/etc/localstack/init/ready.d/bootstrap.sh:Z"
+volumes:
+  postgres_data:

@@ -1,0 +1,20 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fast-app
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: fast-app
+  template:
+    metadata:
+      labels:
+        app: fast-app
+    spec:
+      containers:
+        - name: app
+          image: localhost/fast-app:dev
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 8000
