@@ -1,6 +1,6 @@
 resource "kubernetes_deployment" "fast_app" {
   metadata {
-    name = "fast-app"
+    name      = "fast-app"
     namespace = kubernetes_namespace.demo.metadata[0].name
     labels = {
       app = "fast-app"
@@ -25,8 +25,8 @@ resource "kubernetes_deployment" "fast_app" {
 
       spec {
         container {
-          name  = "fast-app"
-          image = "localhost/fast-app:dev"
+          name              = "fast-app"
+          image             = "localhost/fast-app:dev"
           image_pull_policy = "Never"
 
           port {
@@ -40,7 +40,7 @@ resource "kubernetes_deployment" "fast_app" {
 
 resource "kubernetes_service" "fast_app" {
   metadata {
-    name = "fast-app"
+    name      = "fast-app"
     namespace = kubernetes_namespace.demo.metadata[0].name
   }
 

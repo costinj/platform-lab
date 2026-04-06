@@ -75,6 +75,12 @@ By default, this deploys into the `platform-lab` namespace.
 
 Terraform uses [`infrastructure/terraform/variables.tf`](./infrastructure/terraform/variables.tf) to resolve the kubeconfig path. The default is `~/.kube/config`.
 
+## GitHub Actions
+
+GitHub Actions in this repository are validation-only. The workflow checks shell script syntax and Terraform formatting/validation on GitHub-hosted runners, but it does not create a `kind` cluster, load images, or deploy infrastructure.
+
+Local deployment is still intended to run from a developer machine with Docker, `kind`, `kubectl`, and Terraform installed.
+
 ## Verify The Apps
 
 In one terminal:

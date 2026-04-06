@@ -1,6 +1,6 @@
 resource "kubernetes_deployment" "flask_app" {
   metadata {
-    name = "flask-app"
+    name      = "flask-app"
     namespace = kubernetes_namespace.demo.metadata[0].name
     labels = {
       app = "flask-app"
@@ -25,8 +25,8 @@ resource "kubernetes_deployment" "flask_app" {
 
       spec {
         container {
-          name  = "flask-app"
-          image = "localhost/flask-app:dev"
+          name              = "flask-app"
+          image             = "localhost/flask-app:dev"
           image_pull_policy = "Never"
 
           port {
@@ -40,7 +40,7 @@ resource "kubernetes_deployment" "flask_app" {
 
 resource "kubernetes_service" "flask_app" {
   metadata {
-    name = "flask-app"
+    name      = "flask-app"
     namespace = kubernetes_namespace.demo.metadata[0].name
   }
 
